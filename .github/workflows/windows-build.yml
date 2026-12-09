@@ -1,0 +1,63 @@
+name: Windows kurulum dosyasi
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      HPSEND_VERSION: "0.1.${{ github.run_number }}"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Bagimliliklar
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+
+      - name: Testler
+        run: python -m pytest -q
+
+      - name: Exe derle (PyInstaller)
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name HPSend --paths . packaging/hpsend_gui.py
+          pyinstaller --noconfirm --onefile --console --name hpsend-cli --paths . packaging/hpsend_gui.py
+          dist\hpsend-cli.exe --version
+
+      - name: Kurulum dosyasi (Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc packaging\hpsend.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HPSend-windows
+          path: |
+            dist/HPSend-Kurulum.exe
+            dist/HPSend.exe
+            dist/hpsend-cli.exe
+
+      - name: Release olarak yayinla
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${HPSEND_VERSION}"
+          gh release create "$TAG" dist/HPSend-Kurulum.exe dist/HPSend.exe dist/hpsend-cli.exe \
+            --target "$GITHUB_SHA" --title "HP Send $HPSEND_VERSION" \
+            --notes "Windows kurulum dosyasi: HPSend-Kurulum.exe. Kurulumsuz kullanim icin HPSend.exe." \
+            --latest
