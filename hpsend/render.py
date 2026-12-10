@@ -63,14 +63,17 @@ def sheet_dpi(sheet: Sheet, s: Settings, log: Log = None) -> float:
 def encode(img, s: Settings, name: str, dpi: float) -> bytes:
     d = int(round(dpi))
     if s.raster_format == "rtl":
-        return pjl_wrap(image_to_rtl(img, d, name), "HPGL2", name)
-    return image_to_bytes(img, s.raster_format, d)
+        return pjl_wrap(image_to_rtl(img, d, name), "HPGL2", name, s.pjl_settings() if s.send_pjl else None)
+    data = image_to_bytes(img, s.raster_format, d)
+    # JPEG/TIFF icin dil satiri yok (yazici otomatik algilar), sadece ayarlar
+    return pjl_wrap(data, None, name, s.pjl_settings()) if s.send_pjl else data
 
 
 def _direct_ok(p: Page, s: Settings) -> bool:
     """Dosya hic degistirilmeden dogrudan gonderilebilir mi?"""
+    # Gri tonlama PS modelde PJL RENDERMODE ile yapilir; dosyaya dokunmaya gerek yok.
     untouched = (s.scale_mode == "original" or (s.scale_mode == "percent" and s.percent == 100)) \
-        and s.rotation != "90" and not s.nesting and s.color == "color"
+        and s.rotation != "90" and not s.nesting and (s.color == "color" or s.send_pjl)
     if p.kind in ("hpgl", "prn"):
         return True
     if p.kind in ("pdf", "ps"):
@@ -94,7 +97,10 @@ def build_print_jobs(pages: List[Page], s: Settings, log: Log = None) -> List[Jo
             raw = f.read()
         name = os.path.basename(path)
         lang = {"pdf": "PDF", "ps": "POSTSCRIPT", "hpgl": "HPGL2"}.get(kind)
-        data = pjl_wrap(raw, lang, name) if lang else raw
+        if lang:
+            data = pjl_wrap(raw, lang, name, s.pjl_settings() if s.send_pjl else None)
+        else:
+            data = raw  # hazir .prn/.rtl is dosyasi: dokunma
         jobs += [Job(name, f"{kind.upper()} dogrudan", data)] * max(1, s.copies)
 
     # 2) Rasterlenecek sayfalar

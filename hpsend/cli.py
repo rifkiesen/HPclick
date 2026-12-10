@@ -44,7 +44,8 @@ def settings_from_args(a) -> Settings:
     return Settings(roll_width_mm=roll, margin_mm=a.margin, scale_mode=scale, percent=a.scale,
                     rotation=a.rotate, nesting=a.nest, cut_lines=a.cut_lines,
                     color="gray" if a.gray else "color", dpi=a.dpi, copies=a.copies,
-                    raster_format=a.raster, postscript_model=a.ps)
+                    raster_format=a.raster, postscript_model=a.ps, roll_source=a.roll_source,
+                    cutter=a.cutter, send_pjl=not a.no_pjl)
 
 
 def cmd_send(a) -> int:
@@ -107,6 +108,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--nest", action="store_true", help="Sayfalari yan yana diz (kagit tasarrufu)")
     s.add_argument("--cut-lines", action="store_true")
     s.add_argument("--gray", action="store_true", help="Gri tonlamali")
+    s.add_argument("--roll-source", choices=["auto", "roll1", "roll2"], default="auto",
+                   help="Kagit kaynagi: otomatik, Rulo 1, Rulo 2")
+    s.add_argument("--cutter", choices=["default", "on", "off"], default="default",
+                   help="Otomatik kesici: yazici ayari, acik, kapali")
+    s.add_argument("--no-pjl", action="store_true", help="Yaziciya PJL ayar komutlari gonderme")
     s.add_argument("--raster", choices=["jpeg", "tiff", "rtl"], default="jpeg",
                    help="PDF/resim rasterlenince kullanilacak format (varsayilan jpeg)")
     s.add_argument("--dpi", type=int, default=300)

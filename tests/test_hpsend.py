@@ -204,7 +204,7 @@ def test_load_pages_pdf(pdf):
 def test_build_print_jobs_nest_gray(pdf):
     from PIL import Image
     import io
-    s = Settings(nesting=True, color="gray", dpi=50, cut_lines=True, rotation="0")
+    s = Settings(nesting=True, color="gray", dpi=50, cut_lines=True, rotation="0", send_pjl=False)
     jobs = build_print_jobs(load_pages(pdf), s)
     assert len(jobs) == 1
     im = Image.open(io.BytesIO(jobs[0].data))
@@ -219,7 +219,7 @@ def test_build_print_jobs_ps_direct(pdf):
 
 def test_build_print_jobs_ps_but_scaled_rasterizes(pdf):
     jobs = build_print_jobs(load_pages(pdf), Settings(postscript_model=True, scale_mode="fit_width", dpi=30))
-    assert len(jobs) == 2 and jobs[0].data.startswith(b"\xff\xd8")
+    assert len(jobs) == 2 and b"\r\n\xff\xd8\xff" in jobs[0].data
 
 
 def test_hpgl_passthrough(tmp_path):
@@ -231,7 +231,7 @@ def test_hpgl_passthrough(tmp_path):
 
 def test_cli_nest_output(pdf, tmp_path):
     out = tmp_path / "n.jpg"
-    assert main(["send", "127.0.0.1", pdf, "--nest", "--dpi", "40", "-o", str(out)]) == 0
+    assert main(["send", "127.0.0.1", pdf, "--nest", "--dpi", "40", "--no-pjl", "-o", str(out)]) == 0
     assert out.read_bytes()[:2] == b"\xff\xd8"
 
 
@@ -249,3 +249,27 @@ def test_nesting_stacks_small_pages_beside_big_one():
             a, b = its[i], its[j]
             assert a.x_mm + a.w_mm <= b.x_mm or b.x_mm + b.w_mm <= a.x_mm or \
                 a.y_mm + a.h_mm <= b.y_mm or b.y_mm + b.h_mm <= a.y_mm
+
+
+def test_pjl_roll_color_cutter(pdf):
+    s = Settings(roll_source="roll2", color="gray", cutter="off", dpi=30)
+    assert s.pjl_settings() == ["MEDIASOURCE=ROLL2", "RENDERMODE=GRAYSCALE", "CUTTER=OFF"]
+    d = build_print_jobs(load_pages(pdf), s)[0].data
+    assert d.startswith(b"\x1b%-12345X@PJL")
+    assert b"@PJL SET MEDIASOURCE=ROLL2\r\n@PJL SET RENDERMODE=GRAYSCALE\r\n@PJL SET CUTTER=OFF\r\n\xff\xd8" in d
+    assert b"ENTER LANGUAGE" not in d  # JPEG: dil otomatik algilanir
+
+
+def test_pjl_auto_roll_omits_mediasource():
+    assert Settings().pjl_settings() == ["RENDERMODE=COLOR"]
+
+
+def test_ps_model_gray_stays_direct_with_pjl(pdf):
+    d = build_print_jobs(load_pages(pdf), Settings(postscript_model=True, color="gray", roll_source="roll1"))[0].data
+    assert b"MEDIASOURCE=ROLL1" in d and b"RENDERMODE=GRAYSCALE" in d and b"ENTER LANGUAGE=PDF\r\n%PDF" in d
+
+
+def test_cli_roll_source(pdf, tmp_path):
+    out = tmp_path / "r.prn"
+    assert main(["send", "x", pdf, "--ps", "--roll-source", "roll1", "-o", str(out)]) == 0
+    assert b"@PJL SET MEDIASOURCE=ROLL1" in out.read_bytes()

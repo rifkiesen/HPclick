@@ -54,10 +54,16 @@ def _pjl_name(name: str) -> str:
     return re.sub(r'[^A-Za-z0-9_.\- ]', "_", name)[:60] or "hpsend"
 
 
-def pjl_wrap(payload: bytes, language: Optional[str], job_name: str) -> bytes:
-    """Veriyi PJL is baslik/bitis komutlari ile sarar."""
+def pjl_wrap(payload: bytes, language: Optional[str], job_name: str,
+             settings: Optional[List[str]] = None) -> bytes:
+    """Veriyi PJL is baslik/bitis komutlari ile sarar.
+
+    settings: or. ["MEDIASOURCE=ROLL1", "RENDERMODE=GRAYSCALE"] -> @PJL SET ... satirlari
+    """
     name = _pjl_name(job_name)
     head = UEL + b"@PJL\r\n" + f'@PJL JOB NAME="{name}"\r\n'.encode()
+    for kv in settings or []:
+        head += f"@PJL SET {kv}\r\n".encode()
     if language:
         head += f"@PJL ENTER LANGUAGE={language}\r\n".encode()
     tail = UEL + f'@PJL EOJ NAME="{name}"\r\n'.encode() + UEL

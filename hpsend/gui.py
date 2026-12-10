@@ -46,7 +46,9 @@ WARN = "#d93025"
 QUALITY = {"Hızlı (150 dpi)": 150, "Normal (300 dpi)": 300, "En iyi (600 dpi)": 600}
 SCALE = {"Orijinal boyut": "original", "Rulo genişliğine sığdır": "fit_width", "Yüzde (%)": "percent"}
 ROTATE = {"Otomatik": "auto", "Döndürme": "0", "90 derece": "90"}
-COLOR = {"Renkli": "color", "Gri tonlamalı": "gray"}
+COLOR = {"Renkli": "color", "Siyah-beyaz": "gray"}
+SOURCE = {"Otomatik": "auto", "Rulo 1": "roll1", "Rulo 2": "roll2"}
+CUTTER = {"Yazıcı ayarı": "default", "Açık (kes)": "on", "Kapalı (kesme)": "off"}
 
 
 def _inv(d: Dict[str, str], v) -> str:
@@ -189,7 +191,7 @@ class App(_BaseTk):
     def _row(self, parent, label: str, widget_factory):
         r = ttk.Frame(parent)
         r.pack(fill="x", pady=2)
-        ttk.Label(r, text=label, width=15).pack(side="left")
+        ttk.Label(r, text=label, width=18).pack(side="left")
         w = widget_factory(r)
         w.pack(side="left", fill="x", expand=True)
         return w
@@ -211,15 +213,15 @@ class App(_BaseTk):
         upd = lambda *_: self.redraw()  # noqa: E731
 
         sec = self._section(inner, "Kâğıt")
+        self.source_var = tk.StringVar(value=c.get("source", "Otomatik"))
+        self._row(sec, "Kâğıt kaynağı", lambda p: ttk.Combobox(p, textvariable=self.source_var,
+                                                               values=list(SOURCE), state="readonly"))
         self.roll_var = tk.StringVar(value=c.get("roll", next(iter(ROLL_PRESETS))))
         self._row(sec, "Rulo genişliği", lambda p: ttk.Combobox(
             p, textvariable=self.roll_var, values=list(ROLL_PRESETS) + ["Özel (mm)"], state="readonly"))
-        self.roll_custom = tk.DoubleVar(value=c.get("roll_custom", 914.4))
-        self._row(sec, "Özel genişlik mm", lambda p: ttk.Spinbox(p, from_=100, to=1600, increment=1,
-                                                                 textvariable=self.roll_custom))
-        self.margin_var = tk.DoubleVar(value=c.get("margin", 5.0))
-        self._row(sec, "Kenar boşluğu mm", lambda p: ttk.Spinbox(p, from_=0, to=30, increment=1,
-                                                                 textvariable=self.margin_var))
+        self.cutter_var = tk.StringVar(value=c.get("cutter", "Yazıcı ayarı"))
+        self._row(sec, "Otomatik kesme", lambda p: ttk.Combobox(p, textvariable=self.cutter_var,
+                                                                values=list(CUTTER), state="readonly"))
 
         sec = self._section(inner, "Yazdırma")
         self.copies_var = tk.IntVar(value=1)
@@ -247,9 +249,29 @@ class App(_BaseTk):
         self.cut_var = tk.BooleanVar(value=c.get("cut", False))
         ttk.Checkbutton(sec, text="Kesim çizgileri", variable=self.cut_var, command=upd).pack(anchor="w")
 
-        sec = self._section(inner, "Gelişmiş")
+        ttk.Button(inner, text="Gelişmiş ayarlar...", style="Link.TButton",
+                   command=self.show_advanced).pack(anchor="w", pady=(12, 0))
+
+        # Gelismis ayarlar ayri pencerede (gerektiginde acilir)
+        self.adv = tk.Toplevel(self)
+        self.adv.withdraw()
+        self.adv.title(f"{APP} - Gelişmiş ayarlar")
+        self.adv.configure(bg=PANEL)
+        self.adv.resizable(False, False)
+        self.adv.protocol("WM_DELETE_WINDOW", self.adv.withdraw)
+        sec = ttk.Frame(self.adv)
+        sec.pack(fill="both", expand=True, padx=16, pady=12)
+        self.roll_custom = tk.DoubleVar(value=c.get("roll_custom", 914.4))
+        self._row(sec, "Özel rulo genişliği mm", lambda p: ttk.Spinbox(p, from_=100, to=1600, increment=1,
+                                                                       textvariable=self.roll_custom))
+        self.margin_var = tk.DoubleVar(value=c.get("margin", 5.0))
+        self._row(sec, "Kenar boşluğu mm", lambda p: ttk.Spinbox(p, from_=0, to=30, increment=1,
+                                                                 textvariable=self.margin_var))
         self.ps_var = tk.BooleanVar(value=c.get("ps", False))
         ttk.Checkbutton(sec, text="PostScript modeli (PDF'i aynen gönder)", variable=self.ps_var,
+                        command=upd).pack(anchor="w")
+        self.pjl_var = tk.BooleanVar(value=c.get("pjl", True))
+        ttk.Checkbutton(sec, text="Rulo/renk/kesme komutlarını yazıcıya gönder", variable=self.pjl_var,
                         command=upd).pack(anchor="w")
         self.format_var = tk.StringVar(value=c.get("format", "jpeg"))
         self._row(sec, "Gönderim formatı", lambda p: ttk.Combobox(p, textvariable=self.format_var,
@@ -257,8 +279,11 @@ class App(_BaseTk):
         self.proto_var = tk.StringVar(value=c.get("proto", "raw"))
         self._row(sec, "Protokol", lambda p: ttk.Combobox(p, textvariable=self.proto_var,
                                                           values=["raw", "lpr"], state="readonly"))
+        ttk.Button(sec, text="Kapat", command=self.adv.withdraw).pack(anchor="e", pady=(10, 0))
 
-        for v in (self.roll_var, self.roll_custom, self.margin_var, self.copies_var, self.scale_var,
+        self.roll_var.trace_add("write", lambda *_: self.show_advanced()
+                                if self.roll_var.get() == "Özel (mm)" else None)
+        for v in (self.source_var, self.cutter_var, self.roll_var, self.roll_custom, self.margin_var, self.copies_var, self.scale_var,
                   self.percent_var, self.rotate_var, self.color_var):
             v.trace_add("write", upd)
 
@@ -300,7 +325,9 @@ class App(_BaseTk):
             rotation=ROTATE.get(self.rotate_var.get(), "auto"), nesting=self.nest_var.get(),
             cut_lines=self.cut_var.get(), color=COLOR.get(self.color_var.get(), "color"),
             dpi=QUALITY.get(self.quality_var.get(), 300), copies=max(1, int(num(self.copies_var, 1))),
-            raster_format=self.format_var.get(), postscript_model=self.ps_var.get())
+            raster_format=self.format_var.get(), postscript_model=self.ps_var.get(),
+            roll_source=SOURCE.get(self.source_var.get(), "auto"),
+            cutter=CUTTER.get(self.cutter_var.get(), "default"), send_pjl=self.pjl_var.get())
 
     def _load_cfg(self) -> dict:
         try:
@@ -316,7 +343,8 @@ class App(_BaseTk):
                "color": self.color_var.get(), "scale": self.scale_var.get(),
                "percent": self.settings().percent, "rotate": self.rotate_var.get(),
                "nest": self.nest_var.get(), "cut": self.cut_var.get(), "ps": self.ps_var.get(),
-               "format": self.format_var.get(), "proto": self.proto_var.get()}
+               "format": self.format_var.get(), "proto": self.proto_var.get(),
+               "source": self.source_var.get(), "cutter": self.cutter_var.get(), "pjl": self.pjl_var.get()}
         try:
             with open(CONFIG, "w", encoding="utf-8") as f:
                 json.dump(cfg, f, indent=1)
@@ -537,7 +565,8 @@ class App(_BaseTk):
         direct = sum(1 for p in enabled if not p.previewable)
         usage = paper_usage_mm(sheets, s) / 1000
         self.usage_lbl.config(text=f"{n_items} sayfa  |  tahmini kâğıt: {usage:.2f} m")
-        lines = [f"{n_items} sayfa, {s.copies} kopya, {usage:.2f} m kâğıt"]
+        lines = [f"{n_items} sayfa, {s.copies} kopya, {usage:.2f} m kâğıt",
+                 f"{self.source_var.get()}  |  {self.color_var.get()}"]
         if direct:
             lines.append(f"{direct} dosya önizlemesiz doğrudan gönderilecek")
         if clipped:
@@ -594,6 +623,10 @@ class App(_BaseTk):
         self.ui(lambda: self.history.append((t, name, state, detail)))
 
     # ================================================================ windows
+    def show_advanced(self) -> None:
+        self.adv.deiconify()
+        self.adv.lift()
+
     def show_history(self) -> None:
         win = tk.Toplevel(self)
         win.title(f"{APP} - Geçmiş")

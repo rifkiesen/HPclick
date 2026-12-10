@@ -13,6 +13,7 @@ yazıcıya gönderir (RAW TCP 9100 veya LPR 515). HP Click'in gönderimden önce
 
 - Dosyaları pencereye sürükle-bırak, çok sayfalı PDF desteği, sayfa bazında seç/çıkar
 - Rulo üzerinde canlı önizleme ve tahmini kâğıt uzunluğu
+- Kâğıt kaynağı: Otomatik / Rulo 1 / Rulo 2 (çift rulolu T1600dr), otomatik kesme açık/kapalı
 - Rulo genişliği (36", 24", A0, A1, özel), kenar boşluğu
 - Ölçek: orijinal, rulo genişliğine sığdır, yüzde; otomatik döndürme
 - Kâğıt tasarrufu (sayfaları yan yana dizme / nesting) ve kesim çizgileri
@@ -80,11 +81,19 @@ python -m hpsend send 192.168.1.50 plan.pdf --protocol lpr
 --scale 50          yüzde ölçek
 --nest              sayfaları yan yana diz (kâğıt tasarrufu)
 --cut-lines         kesim çizgileri
---gray              gri tonlamalı
+--gray              siyah-beyaz (gri tonlamalı)
+--roll-source roll1|roll2|auto  kâğıt kaynağı
+--cutter on|off     otomatik kesme
+--no-pjl            rulo/renk/kesme komutlarını gönderme
 --pages 1,3-5       sadece bu sayfalar
 --dpi 600           raster çözünürlüğü (150/200/300/600)
 -o is.prn           yazıcıya göndermek yerine iş dosyasını diske yaz (inceleme için)
 ```
+
+Rulo seçimi, renk modu ve kesme yazıcıya PJL komutlarıyla (`MEDIASOURCE`, `RENDERMODE`,
+`CUTTER`) iletilir. Bu komutlar HP DesignJet PJL belgelerinden alınmıştır ancak T1600'de henüz
+doğrulanmamıştır. Rulo seçimi işe yaramazsa veya baskı hiç çıkmazsa "Gelişmiş ayarlar"dan
+"Rulo/renk/kesme komutlarını yazıcıya gönder" kutusunu kapatıp tekrar deneyin.
 
 ## Engel yazıcıdaysa yapılabilecekler
 

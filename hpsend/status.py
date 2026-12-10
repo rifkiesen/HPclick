@@ -41,11 +41,13 @@ def _ews_get(host: str, path: str, timeout: float = 5.0) -> str:
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
+    # Yazici yerel agdadir: sistem proxy ayarlarini kullanma.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                         urllib.request.HTTPSHandler(context=ctx))
     last = None
     for scheme in ("https", "http"):
         try:
-            with urllib.request.urlopen(f"{scheme}://{host}{path}", timeout=timeout,
-                                        context=ctx if scheme == "https" else None) as r:
+            with opener.open(f"{scheme}://{host}{path}", timeout=timeout) as r:
                 return r.read().decode("utf-8", "replace")
         except Exception as e:  # noqa: BLE001
             last = e

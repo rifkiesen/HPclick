@@ -29,6 +29,19 @@ class Settings:
     copies: int = 1
     raster_format: str = "jpeg"      # jpeg | tiff | rtl
     postscript_model: bool = False   # PDF dogrudan gonderilebilir mi?
+    roll_source: str = "auto"        # auto | roll1 | roll2   (T1600dr cift rulo)
+    cutter: str = "default"          # default | on | off     (otomatik kesici)
+    send_pjl: bool = True            # yaziciya PJL ayar komutlarini gonder
+
+    def pjl_settings(self) -> List[str]:
+        """Yaziciya gidecek @PJL SET komutlari (DesignJet PJL tablosuna gore)."""
+        out = []
+        if self.roll_source in ("roll1", "roll2"):
+            out.append(f"MEDIASOURCE={self.roll_source.upper()}")
+        out.append("RENDERMODE=" + ("GRAYSCALE" if self.color == "gray" else "COLOR"))
+        if self.cutter in ("on", "off"):
+            out.append(f"CUTTER={self.cutter.upper()}")
+        return out
 
     @property
     def printable_mm(self) -> float:
