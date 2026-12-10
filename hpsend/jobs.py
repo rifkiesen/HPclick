@@ -153,35 +153,58 @@ def image_to_rtl(img, dpi: int, job_name: str = "hpsend") -> bytes:
 def image_to_bytes(img, fmt: str, dpi: int) -> bytes:
     """PIL resmini JPEG veya TIFF olarak (dogru DPI bilgisiyle) kodlar."""
     buf = io.BytesIO()
+    if img.mode not in ("RGB", "L"):
+        img = img.convert("RGB")
     if fmt == "jpeg":
-        img.convert("RGB").save(buf, "JPEG", quality=95, dpi=(dpi, dpi), subsampling=0)
+        img.save(buf, "JPEG", quality=95, dpi=(dpi, dpi), subsampling=0)
     elif fmt == "tiff":
-        img.convert("RGB").save(buf, "TIFF", compression="tiff_lzw", dpi=(dpi, dpi))
+        img.save(buf, "TIFF", compression="tiff_lzw", dpi=(dpi, dpi))
     else:
         raise ValueError(fmt)
     return buf.getvalue()
 
 
-def render_pdf_pages(path: str, dpi: int, pages: Optional[List[int]] = None) -> Iterator["object"]:
-    """PDF sayfalarini PIL resmi olarak dondurur (PyMuPDF gerekir)."""
+def _open_pdf(path: str):
     try:
         import pymupdf as fitz  # PyMuPDF >= 1.24
     except ImportError:  # pragma: no cover
         try:
             import fitz  # eski PyMuPDF
         except ImportError as e:
-            raise RuntimeError("PDF rasterlemek icin PyMuPDF gerekli: pip install pymupdf") from e
-    from PIL import Image
+            raise RuntimeError("PDF icin PyMuPDF gerekli: pip install pymupdf") from e
+    return fitz.open(path)
 
-    doc = fitz.open(path)
-    try:
-        idx = pages if pages else list(range(doc.page_count))
-        for i in idx:
-            page = doc.load_page(i)
-            pix = page.get_pixmap(dpi=dpi, alpha=False)
-            yield Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-    finally:
-        doc.close()
+
+def render_page(path: str, kind: str, index: int, dpi: float):
+    """Tek bir sayfayi istenen DPI'da PIL resmi olarak dondurur."""
+    from PIL import Image
+    if kind == "pdf":
+        doc = _open_pdf(path)
+        try:
+            pix = doc.load_page(index).get_pixmap(dpi=max(1, int(round(dpi))), alpha=False)
+            return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+        finally:
+            doc.close()
+    img = Image.open(path)
+    img.load()
+    if img.mode not in ("RGB", "L"):
+        bg = Image.new("RGB", img.size, "white")
+        if img.mode in ("RGBA", "LA", "P"):
+            img = img.convert("RGBA")
+            bg.paste(img, mask=img.split()[-1])
+        else:
+            bg.paste(img.convert("RGB"))
+        img = bg
+    return img
+
+
+def render_pdf_pages(path: str, dpi: int, pages: Optional[List[int]] = None) -> Iterator["object"]:
+    """PDF sayfalarini PIL resmi olarak dondurur (PyMuPDF gerekir)."""
+    doc = _open_pdf(path)
+    n = doc.page_count
+    doc.close()
+    for i in (pages if pages else range(n)):
+        yield render_page(path, "pdf", i, dpi)
 
 
 # --------------------------------------------------------------------------- job planning

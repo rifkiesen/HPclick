@@ -144,3 +144,108 @@ def test_cli_output_file(pdf, tmp_path):
 def test_parse_pages():
     assert parse_pages("1,3-5") == [0, 2, 3, 4]
     assert parse_pages(None) is None
+
+
+# ---------------------------------------------------------------- layout / render
+from hpsend.layout import Page, Settings, layout, load_pages, paper_usage_mm, place_page  # noqa: E402
+from hpsend.render import build_print_jobs  # noqa: E402
+
+
+def _pg(w, h, kind="pdf"):
+    return Page("x.pdf", 0, w, h, kind)
+
+
+def test_place_original_fits():
+    it = place_page(_pg(594, 841), Settings())
+    assert not it.rotated and not it.clipped and it.scale == 1
+
+
+def test_auto_rotate_when_too_wide():
+    it = place_page(_pg(1189, 841), Settings())  # A0 yatay, 914 rulo
+    assert it.rotated and not it.clipped and round(it.w_mm) == 841
+
+
+def test_auto_rotate_landscape_saves_paper():
+    it = place_page(_pg(420, 297), Settings())  # A3 yatay -> dik koyunca rulo az harcanir
+    assert it.rotated and it.h_mm == 420
+
+
+def test_fit_width():
+    s = Settings(scale_mode="fit_width", rotation="0")
+    it = place_page(_pg(210, 297), s)
+    assert abs(it.w_mm - s.printable_mm) < 0.01
+
+
+def test_clipped_flag():
+    it = place_page(_pg(1500, 1500), Settings())
+    assert it.clipped
+
+
+def test_nesting_rows_and_copies():
+    s = Settings(nesting=True, copies=3, gap_mm=5, rotation="0")
+    sheets = layout([_pg(297, 420)], s)  # A3 dik, 904 mm alana 3 tane yan yana sigar
+    assert len(sheets) == 1 and len(sheets[0].items) == 3
+    assert {it.y_mm for it in sheets[0].items} == {0}
+    assert sheets[0].length_mm == 420
+    assert paper_usage_mm(sheets, s) == 420
+
+
+def test_no_nesting_usage_counts_copies():
+    s = Settings(copies=2, rotation="0")
+    sheets = layout([_pg(297, 420), _pg(297, 420)], s)
+    assert len(sheets) == 2 and paper_usage_mm(sheets, s) == 2 * 420 * 2
+
+
+def test_load_pages_pdf(pdf):
+    pages = load_pages(pdf)
+    assert len(pages) == 2 and abs(pages[0].w_mm - 210) < 1
+
+
+def test_build_print_jobs_nest_gray(pdf):
+    from PIL import Image
+    import io
+    s = Settings(nesting=True, color="gray", dpi=50, cut_lines=True, rotation="0")
+    jobs = build_print_jobs(load_pages(pdf), s)
+    assert len(jobs) == 1
+    im = Image.open(io.BytesIO(jobs[0].data))
+    assert im.mode == "L"
+    assert abs(im.width - round((210 * 2 + 5) / 25.4 * 50)) <= 2
+
+
+def test_build_print_jobs_ps_direct(pdf):
+    jobs = build_print_jobs(load_pages(pdf), Settings(postscript_model=True, copies=2))
+    assert len(jobs) == 2 and b"ENTER LANGUAGE=PDF" in jobs[0].data
+
+
+def test_build_print_jobs_ps_but_scaled_rasterizes(pdf):
+    jobs = build_print_jobs(load_pages(pdf), Settings(postscript_model=True, scale_mode="fit_width", dpi=30))
+    assert len(jobs) == 2 and jobs[0].data.startswith(b"\xff\xd8")
+
+
+def test_hpgl_passthrough(tmp_path):
+    p = tmp_path / "a.plt"
+    p.write_bytes(b"IN;SP1;PD100,100;")
+    jobs = build_print_jobs(load_pages(str(p)), Settings())
+    assert len(jobs) == 1 and b"ENTER LANGUAGE=HPGL2\r\nIN;SP1" in jobs[0].data
+
+
+def test_cli_nest_output(pdf, tmp_path):
+    out = tmp_path / "n.jpg"
+    assert main(["send", "127.0.0.1", pdf, "--nest", "--dpi", "40", "-o", str(out)]) == 0
+    assert out.read_bytes()[:2] == b"\xff\xd8"
+
+
+def test_nesting_stacks_small_pages_beside_big_one():
+    s = Settings(nesting=True, rotation="0")
+    sheets = layout([_pg(594, 841), _pg(297, 420), _pg(297, 420)], s)
+    sh = sheets[0]
+    assert sh.length_mm == 845  # iki A3 (+5 mm bosluk), A1'in yaninda ust uste durur
+    xs = sorted({round(it.x_mm) for it in sh.items})
+    assert xs == [0, 599]
+    # cakisma yok
+    its = sh.items
+    for i in range(len(its)):
+        for j in range(i + 1, len(its)):
+            a, b = its[i], its[j]
+            assert a.x_mm + a.w_mm <= b.x_mm or b.x_mm + b.w_mm <= a.x_mm or \
+                a.y_mm + a.h_mm <= b.y_mm or b.y_mm + b.h_mm <= a.y_mm

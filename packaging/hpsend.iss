@@ -2,13 +2,16 @@
 #define AppVersion GetEnv("HPSEND_VERSION")
 
 [Setup]
-AppName=HP Send
+SetupIconFile=..\hpsend\plotsend.ico
+UninstallDisplayIcon={app}\PlotSend.exe
+ChangesAssociations=yes
+AppName=PlotSend
 AppVersion={#AppVersion}
-AppPublisher=HP Send
-DefaultDirName={autopf}\HP Send
-DefaultGroupName=HP Send
+AppPublisher=PlotSend
+DefaultDirName={autopf}\PlotSend
+DefaultGroupName=PlotSend
 OutputDir=..\dist
-OutputBaseFilename=HPSend-Kurulum
+OutputBaseFilename=PlotSend-Kurulum
 Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=lowest
@@ -22,15 +25,26 @@ Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 Name: "desktopicon"; Description: "Masaustu kisayolu olustur"; Flags: checkedonce
 
 [Files]
-Source: "..\dist\HPSend.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\hpsend-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\PlotSend.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\plotsend-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\HP Send"; Filename: "{app}\HPSend.exe"
-Name: "{group}\HP Send komut satiri"; Filename: "{cmd}"; Parameters: "/k cd /d ""{app}"" && hpsend-cli.exe --help"
+Name: "{group}\PlotSend"; Filename: "{app}\PlotSend.exe"
+Name: "{group}\PlotSend komut satiri"; Filename: "{cmd}"; Parameters: "/k cd /d ""{app}"" && plotsend-cli.exe --help"
 Name: "{group}\Kaldir"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\HP Send"; Filename: "{app}\HPSend.exe"; Tasks: desktopicon
+Name: "{autodesktop}\PlotSend"; Filename: "{app}\PlotSend.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\HPSend.exe"; Description: "HP Send'i ac"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\PlotSend.exe"; Description: "PlotSend'i ac"; Flags: nowait postinstall skipifsilent
+
+[Registry]
+; Sag tik > "PlotSend ile yazdir" (PDF, JPEG, TIFF, PLT)
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\PlotSend"; ValueType: string; ValueData: "PlotSend ile yazdir"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\PlotSend\command"; ValueType: string; ValueData: """{app}\PlotSend.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.jpg\shell\PlotSend"; ValueType: string; ValueData: "PlotSend ile yazdir"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.jpg\shell\PlotSend\command"; ValueType: string; ValueData: """{app}\PlotSend.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.tif\shell\PlotSend"; ValueType: string; ValueData: "PlotSend ile yazdir"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.tif\shell\PlotSend\command"; ValueType: string; ValueData: """{app}\PlotSend.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.plt\shell\PlotSend"; ValueType: string; ValueData: "PlotSend ile yazdir"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.plt\shell\PlotSend\command"; ValueType: string; ValueData: """{app}\PlotSend.exe"" ""%1"""

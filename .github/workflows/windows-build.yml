@@ -12,7 +12,7 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      HPSEND_VERSION: "0.1.${{ github.run_number }}"
+      HPSEND_VERSION: "0.2.${{ github.run_number }}"
     steps:
       - uses: actions/checkout@v4
 
@@ -30,9 +30,10 @@ jobs:
 
       - name: Exe derle (PyInstaller)
         run: |
-          pyinstaller --noconfirm --onefile --windowed --name HPSend --paths . packaging/hpsend_gui.py
-          pyinstaller --noconfirm --onefile --console --name hpsend-cli --paths . packaging/hpsend_gui.py
-          dist\hpsend-cli.exe --version
+          python packaging/make_icon.py hpsend/plotsend.ico
+          pyinstaller --noconfirm --onefile --windowed --name PlotSend --icon hpsend/plotsend.ico --add-data "hpsend/plotsend.ico;hpsend" --collect-all tkinterdnd2 --paths . packaging/hpsend_gui.py
+          pyinstaller --noconfirm --onefile --console --name plotsend-cli --icon hpsend/plotsend.ico --paths . packaging/hpsend_gui.py
+          dist\plotsend-cli.exe --version
 
       - name: Kurulum dosyasi (Inno Setup)
         shell: pwsh
@@ -45,11 +46,11 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: HPSend-windows
+          name: PlotSend-windows
           path: |
-            dist/HPSend-Kurulum.exe
-            dist/HPSend.exe
-            dist/hpsend-cli.exe
+            dist/PlotSend-Kurulum.exe
+            dist/PlotSend.exe
+            dist/plotsend-cli.exe
 
       - name: Release olarak yayinla
         shell: bash
@@ -57,7 +58,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${HPSEND_VERSION}"
-          gh release create "$TAG" dist/HPSend-Kurulum.exe dist/HPSend.exe dist/hpsend-cli.exe \
-            --target "$GITHUB_SHA" --title "HP Send $HPSEND_VERSION" \
-            --notes "Windows kurulum dosyasi: HPSend-Kurulum.exe. Kurulumsuz kullanim icin HPSend.exe." \
+          gh release create "$TAG" dist/PlotSend-Kurulum.exe dist/PlotSend.exe dist/plotsend-cli.exe \
+            --target "$GITHUB_SHA" --title "PlotSend $HPSEND_VERSION" \
+            --notes "Windows kurulum dosyasi: PlotSend-Kurulum.exe. Kurulumsuz kullanim icin PlotSend.exe." \
             --latest

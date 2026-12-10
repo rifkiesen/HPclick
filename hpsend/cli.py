@@ -12,11 +12,13 @@ Ornekler:
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from typing import List, Optional
 
 from . import __version__
-from .jobs import JobOptions, build_jobs
+from .layout import ROLL_PRESETS, Settings, load_pages
+from .render import build_print_jobs
 from .status import full_report
 from .transport import send_lpr, send_raw
 
@@ -36,45 +38,48 @@ def parse_pages(spec: Optional[str]) -> Optional[List[int]]:
     return pages
 
 
-def options_from_args(a) -> JobOptions:
-    return JobOptions(
-        printer_has_postscript=a.ps,
-        raster_format=a.raster,
-        dpi=a.dpi,
-        copies=a.copies,
-        force_mode=a.mode,
-        pjl=a.pjl,
-        pages=parse_pages(a.pages),
-    )
+def settings_from_args(a) -> Settings:
+    roll = ROLL_PRESETS.get(a.roll) if a.roll in ROLL_PRESETS else float(a.roll)
+    scale = "fit_width" if a.fit_width else ("percent" if a.scale != 100 else "original")
+    return Settings(roll_width_mm=roll, margin_mm=a.margin, scale_mode=scale, percent=a.scale,
+                    rotation=a.rotate, nesting=a.nest, cut_lines=a.cut_lines,
+                    color="gray" if a.gray else "color", dpi=a.dpi, copies=a.copies,
+                    raster_format=a.raster, postscript_model=a.ps)
 
 
 def cmd_send(a) -> int:
-    opts = options_from_args(a)
-    rc = 0
+    s = settings_from_args(a)
+    pages, rc = [], 0
+    wanted = parse_pages(a.pages)
     for path in a.files:
         try:
-            jobs = build_jobs(path, opts)
+            pp = load_pages(path)
         except Exception as e:  # noqa: BLE001
             print(f"[HATA] {path}: {e}", file=sys.stderr)
             rc = 1
             continue
-        for i, job in enumerate(jobs, 1):
-            label = f"{job.name} ({job.description}, {len(job.data):,} byte)"
-            if a.output:
-                out = a.output if len(jobs) == 1 and len(a.files) == 1 else f"{a.output}.{i}"
-                with open(out, "wb") as f:
-                    f.write(job.data)
-                print(f"[YAZILDI] {label} -> {out}")
-                continue
-            try:
-                if a.protocol == "lpr":
-                    send_lpr(a.printer, job.data, queue=a.queue, job_name=job.name)
-                else:
-                    send_raw(a.printer, job.data, port=a.port)
-                print(f"[GONDERILDI] {label}")
-            except OSError as e:
-                print(f"[HATA] {label}: {e}", file=sys.stderr)
-                rc = 1
+        if wanted is not None:
+            for p in pp:
+                p.enabled = p.index in wanted
+        pages.extend(pp)
+    jobs = build_print_jobs(pages, s, log=print)
+    for i, job in enumerate(jobs, 1):
+        label = f"{job.name} ({job.description}, {len(job.data):,} byte)"
+        if a.output:
+            out = a.output if len(jobs) == 1 else f"{a.output}.{i}"
+            with open(out, "wb") as f:
+                f.write(job.data)
+            print(f"[YAZILDI] {label} -> {out}")
+            continue
+        try:
+            if a.protocol == "lpr":
+                send_lpr(a.printer, job.data, queue=a.queue, job_name=job.name)
+            else:
+                send_raw(a.printer, job.data, port=a.port)
+            print(f"[GONDERILDI] {label}")
+        except OSError as e:
+            print(f"[HATA] {label}: {e}", file=sys.stderr)
+            rc = 1
     return rc
 
 
@@ -93,13 +98,20 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("files", nargs="+")
     s.add_argument("--ps", action="store_true",
                    help="Yazici PostScript modeli (PDF dogrudan gonderilir, rasterlenmez)")
-    s.add_argument("--mode", choices=["auto", "pdf", "raster", "passthrough"], default="auto")
+    s.add_argument("--roll", default="36 in (914 mm)",
+                   help="Rulo genisligi: mm cinsinden sayi veya " + ", ".join(ROLL_PRESETS))
+    s.add_argument("--margin", type=float, default=5.0, help="Kenar boslugu mm")
+    s.add_argument("--fit-width", action="store_true", help="Rulo genisligine sigdir")
+    s.add_argument("--scale", type=float, default=100.0, help="Olcek yuzdesi")
+    s.add_argument("--rotate", choices=["auto", "0", "90"], default="auto")
+    s.add_argument("--nest", action="store_true", help="Sayfalari yan yana diz (kagit tasarrufu)")
+    s.add_argument("--cut-lines", action="store_true")
+    s.add_argument("--gray", action="store_true", help="Gri tonlamali")
     s.add_argument("--raster", choices=["jpeg", "tiff", "rtl"], default="jpeg",
                    help="PDF/resim rasterlenince kullanilacak format (varsayilan jpeg)")
     s.add_argument("--dpi", type=int, default=300)
     s.add_argument("--copies", type=int, default=1)
     s.add_argument("--pages", help="Sadece bu sayfalar, or. 1,3-5")
-    s.add_argument("--pjl", choices=["auto", "on", "off"], default="auto")
     s.add_argument("--protocol", choices=["raw", "lpr"], default="raw")
     s.add_argument("--port", type=int, default=9100)
     s.add_argument("--queue", default="raw", help="LPR kuyruk adi")
@@ -118,6 +130,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[List[str]] = None) -> int:
     p = build_parser()
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # "Birlikte ac" / exe'ye dosya surukleme: arguman dosya ise arayuzu o dosyalarla ac
+    if argv and argv[0] not in ("send", "status", "gui", "-h", "--help", "--version") \
+            and all(os.path.isfile(x) for x in argv):
+        from .gui import main as gui_main
+        return gui_main(argv)
     a = p.parse_args(argv)
     if not a.cmd:
         from .gui import main as gui_main

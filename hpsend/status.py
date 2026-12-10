@@ -85,3 +85,74 @@ def full_report(host: str, port: int = 9100) -> str:
         rep.append(f"-- EWS {path} --")
         rep.append(body if body.startswith("<alinamadi") else summarize_xml(body))
     return "\n".join(rep)
+
+
+# --------------------------------------------------------------------------- yapisal bilgiler
+
+def ink_levels(host: str) -> list:
+    """[(renk/etiket, yuzde veya None, durum)] - yazici EWS'i destekliyorsa."""
+    try:
+        xml = _ews_get(host, "/DevMgmt/ConsumableConfigDyn.xml", timeout=4)
+    except OSError:
+        return []
+    out = []
+    for block in re.findall(r"<(?:\w+:)?ConsumableInfo>(.*?)</(?:\w+:)?ConsumableInfo>", xml, re.S):
+        def g(tag):
+            m = re.search(rf"<(?:\w+:)?{tag}>([^<]*)<", block)
+            return m.group(1).strip() if m else None
+        label = g("ConsumableLabelCode") or g("MarkerColor") or g("ConsumableTypeEnum") or "?"
+        pct = g("ConsumablePercentageLevelRemaining")
+        state = g("ConsumableState") or g("ConsumableLifeState") or ""
+        out.append((label, int(pct) if pct and pct.isdigit() else None, state))
+    return out
+
+
+def printer_name(host: str, port: int = 9100) -> str:
+    try:
+        ans = query_raw(host, UEL + b"@PJL INFO ID\r\n" + UEL, port=port, timeout=2)
+        lines = [ln.strip().strip('"') for ln in ans.decode("latin-1", "replace").splitlines()]
+        lines = [ln for ln in lines if ln and not ln.startswith("@PJL")]
+        return lines[0].replace("\x0c", "") if lines else ""
+    except OSError:
+        return ""
+
+
+def local_subnets() -> list:
+    """Bu bilgisayarin /24 ag(lar)i, or. ['192.168.1']."""
+    import socket
+    nets = set()
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        nets.add(s.getsockname()[0].rsplit(".", 1)[0])
+        s.close()
+    except OSError:
+        pass
+    try:
+        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
+            if not ip.startswith("127."):
+                nets.add(ip.rsplit(".", 1)[0])
+    except OSError:
+        pass
+    return sorted(nets)
+
+
+def discover(port: int = 9100, timeout: float = 0.4, progress=None) -> list:
+    """Yerel /24 aglarda 9100 portu acik cihazlari bulur: [(ip, ad)]."""
+    import socket
+    from concurrent.futures import ThreadPoolExecutor
+
+    def probe(ip):
+        try:
+            with socket.create_connection((ip, port), timeout=timeout):
+                return ip
+        except OSError:
+            return None
+
+    ips = [f"{net}.{i}" for net in local_subnets() for i in range(1, 255)]
+    found = []
+    with ThreadPoolExecutor(max_workers=128) as ex:
+        for ip in ex.map(probe, ips):
+            if ip:
+                found.append(ip)
+    return [(ip, printer_name(ip, port) or "Yazici") for ip in found]

@@ -5,4 +5,4 @@ yazicinin kendi destekledigi dilde (PDF/PostScript, HP-GL/2, HP-RTL, JPEG, TIFF)
 dogrudan ag uzerinden (RAW 9100 veya LPR 515) gonderir.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

@@ -1,15 +1,32 @@
-# HP Send: HP DesignJet T1600 için doğrudan yazdırma aracı
+# PlotSend: HP DesignJet T1600 için sürükle-bırak yazdırma programı
 
-HP Click'e benzer, küçük bir yazdırma programı. PDF, JPEG, TIFF, HP-GL/2 (.plt) dosyalarını
-**HP Click'i ve Windows sürücüsünü kullanmadan**, ağ üzerinden doğrudan yazıcıya gönderir
-(RAW TCP 9100 veya LPR 515). HP Click'in gönderim öncesi yaptığı sarf malzemesi (kartuş)
-kontrolü bu programda **yok**.
+HP Click'e benzer şekilde çalışan bağımsız bir yazdırma programı. PDF, JPEG, TIFF, PNG ve
+HP-GL/2 (.plt) dosyalarını **HP Click'i ve Windows sürücüsünü kullanmadan**, ağ üzerinden doğrudan
+yazıcıya gönderir (RAW TCP 9100 veya LPR 515). HP Click'in gönderimden önce yaptığı sarf malzemesi
+(kartuş) kontrolü bu programda **yok**. PlotSend HP'ye ait değildir ve HP tarafından onaylanmamıştır.
 
 > **Önemli:** Bu program yalnızca *bilgisayar tarafındaki* engeli aşar. Yazıcının kendi
 > yazılımı (firmware) orijinal olmayan kartuşla yazdırmayı reddediyorsa hiçbir bilgisayar
 > programı bunu aşamaz. Hangisi olduğunu aşağıdaki "Test adımları" ile 5 dakikada anlarsınız.
 
-## Kurulum (Windows)
+## Özellikler
+
+- Dosyaları pencereye sürükle-bırak, çok sayfalı PDF desteği, sayfa bazında seç/çıkar
+- Rulo üzerinde canlı önizleme ve tahmini kâğıt uzunluğu
+- Rulo genişliği (36", 24", A0, A1, özel), kenar boşluğu
+- Ölçek: orijinal, rulo genişliğine sığdır, yüzde; otomatik döndürme
+- Kâğıt tasarrufu (sayfaları yan yana dizme / nesting) ve kesim çizgileri
+- Kopya sayısı, kalite (150/300/600 dpi), renkli veya gri tonlamalı
+- Ağdaki yazıcıyı otomatik bulma, mürekkep seviyeleri (yazıcı destekliyorsa), yazıcı durum raporu
+- Yazdırma geçmişi, Windows'ta sağ tık > "PlotSend ile yazdır"
+
+## Kurulum
+
+[Releases](../../releases) sayfasından `PlotSend-Kurulum.exe` dosyasını indirip kurun. Python
+gerekmez. Kurulmadan çalıştırmak için `PlotSend.exe` dosyasını kullanabilirsiniz.
+
+## Kaynak koddan çalıştırma (geliştiriciler için)
+
 
 1. Python 3.9+ kurulu olmalı (bilgisayarınızda Anaconda var, o da olur).
 2. Bu klasörde komut satırı açıp:
@@ -17,6 +34,7 @@ kontrolü bu programda **yok**.
    pip install -r requirements.txt
    ```
 3. Pencereli arayüz için `baslat.bat` dosyasına çift tıklayın (ya da `python -m hpsend gui`).
+   Komut satırı (aşağıdaki örnekler) kurulumla gelen `plotsend-cli.exe` ile de aynı şekilde çalışır.
 
 ## Test adımları (yazıcıyla aynı ağdaki bilgisayarda)
 
@@ -57,10 +75,15 @@ python -m hpsend send 192.168.1.50 plan.pdf --protocol lpr
 
 ```
 --copies 3          kopya sayısı
+--roll 24 in (610 mm) | 914.4   rulo genişliği
+--fit-width         rulo genişliğine sığdır
+--scale 50          yüzde ölçek
+--nest              sayfaları yan yana diz (kâğıt tasarrufu)
+--cut-lines         kesim çizgileri
+--gray              gri tonlamalı
 --pages 1,3-5       sadece bu sayfalar
 --dpi 600           raster çözünürlüğü (150/200/300/600)
 -o is.prn           yazıcıya göndermek yerine iş dosyasını diske yaz (inceleme için)
---pjl on|off        PJL başlığını zorla aç/kapat
 ```
 
 ## Engel yazıcıdaysa yapılabilecekler
