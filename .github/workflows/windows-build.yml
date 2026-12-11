@@ -1,5 +1,7 @@
 name: Windows kurulum dosyasi
 
+# Kurulum dosyasi sadece elle baslatilinca (workflow_dispatch) derlenir ve yayinlanir.
+# Normal push'larda sadece testler calisir.
 on:
   push:
     branches: ["**"]
@@ -29,6 +31,7 @@ jobs:
         run: python -m pytest -q
 
       - name: Exe derle (PyInstaller)
+        if: github.event_name == 'workflow_dispatch'
         run: |
           python packaging/make_icon.py hpsend/plotsend.ico
           pyinstaller --noconfirm --onefile --windowed --name PlotSend --icon hpsend/plotsend.ico --add-data "hpsend/plotsend.ico;hpsend" --collect-all tkinterdnd2 --paths . packaging/hpsend_gui.py
@@ -36,6 +39,7 @@ jobs:
           dist\plotsend-cli.exe --version
 
       - name: Kurulum dosyasi (Inno Setup)
+        if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
           if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
@@ -45,6 +49,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: PlotSend-windows
           path: |
@@ -53,6 +58,7 @@ jobs:
             dist/plotsend-cli.exe
 
       - name: Release olarak yayinla
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
