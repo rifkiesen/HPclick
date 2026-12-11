@@ -17,7 +17,7 @@ import sys
 from typing import List, Optional
 
 from . import __version__
-from .layout import ROLL_PRESETS, Settings, load_pages
+from .layout import PAPER_SIZES, ROLL_PRESETS, Settings, load_pages
 from .render import build_print_jobs
 from .status import full_report
 from .transport import send_lpr, send_raw
@@ -42,6 +42,7 @@ def settings_from_args(a) -> Settings:
     roll = ROLL_PRESETS.get(a.roll) if a.roll in ROLL_PRESETS else float(a.roll)
     scale = "fit_width" if a.fit_width else ("percent" if a.scale != 100 else "original")
     return Settings(roll_width_mm=roll, margin_mm=a.margin, scale_mode=scale, percent=a.scale,
+                    page_size=a.page_size.upper() if a.page_size.upper() in PAPER_SIZES else "original",
                     rotation=a.rotate, nesting=a.nest, cut_lines=a.cut_lines,
                     color="gray" if a.gray else "color", dpi=a.dpi, copies=a.copies,
                     raster_format=a.raster, postscript_model=a.ps, roll_source=a.roll_source,
@@ -102,6 +103,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--roll", default="36 in (914 mm)",
                    help="Rulo genisligi: mm cinsinden sayi veya " + ", ".join(ROLL_PRESETS))
     s.add_argument("--margin", type=float, default=5.0, help="Kenar boslugu mm")
+    s.add_argument("--page-size", default="original",
+                   help="Standart sayfa boyutuna olcekle: " + ", ".join(PAPER_SIZES))
     s.add_argument("--fit-width", action="store_true", help="Rulo genisligine sigdir")
     s.add_argument("--scale", type=float, default=100.0, help="Olcek yuzdesi")
     s.add_argument("--rotate", choices=["auto", "0", "90"], default="auto")

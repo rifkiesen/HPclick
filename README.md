@@ -15,6 +15,7 @@ yazıcıya gönderir (RAW TCP 9100 veya LPR 515). HP Click'in gönderimden önce
 - Rulo üzerinde canlı önizleme ve tahmini kâğıt uzunluğu
 - Kâğıt kaynağı: Otomatik / Rulo 1 / Rulo 2 (çift rulolu T1600dr), otomatik kesme açık/kapalı
 - Rulo genişliği (36", 24", A0, A1, özel), kenar boşluğu
+- Sayfa boyutu: A5, A4, A3, A2, A1, A0 (ve B1, B2, ARCH D/E). İçerik oranı bozulmadan seçilen boyuta ölçeklenir
 - Ölçek: orijinal, rulo genişliğine sığdır, yüzde; otomatik döndürme
 - Kâğıt tasarrufu (sayfaları yan yana dizme / nesting) ve kesim çizgileri
 - Kopya sayısı, kalite (150/300/600 dpi), renkli veya gri tonlamalı
@@ -77,6 +78,7 @@ python -m hpsend send 192.168.1.50 plan.pdf --protocol lpr
 ```
 --copies 3          kopya sayısı
 --roll 24 in (610 mm) | 914.4   rulo genişliği
+--page-size A3      standart sayfa boyutuna ölçekle (A5..A0)
 --fit-width         rulo genişliğine sığdır
 --scale 50          yüzde ölçek
 --nest              sayfaları yan yana diz (kâğıt tasarrufu)

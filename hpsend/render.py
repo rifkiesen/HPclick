@@ -24,9 +24,15 @@ def render_item_image(item, dpi: float, gray: bool):
     img = render_page(p.path, p.kind, p.index, dpi * item.scale)
     if item.rotated:
         img = img.transpose(Image.Transpose.ROTATE_90)
-    target = (_px(item.w_mm, dpi), _px(item.h_mm, dpi))
+    cw, ch = item.content_mm
+    target = (_px(cw, dpi), _px(ch, dpi))
     if img.size != target:
         img = img.resize(target, Image.Resampling.LANCZOS)
+    box = (_px(item.w_mm, dpi), _px(item.h_mm, dpi))
+    if box != target:  # standart sayfa boyutu: icerigi beyaz sayfanin ortasina koy
+        page = Image.new(img.mode, box, "white")
+        page.paste(img, ((box[0] - target[0]) // 2, (box[1] - target[1]) // 2))
+        img = page
     if gray:
         img = img.convert("L")
     return img
@@ -72,7 +78,8 @@ def encode(img, s: Settings, name: str, dpi: float) -> bytes:
 def _direct_ok(p: Page, s: Settings) -> bool:
     """Dosya hic degistirilmeden dogrudan gonderilebilir mi?"""
     # Gri tonlama PS modelde PJL RENDERMODE ile yapilir; dosyaya dokunmaya gerek yok.
-    untouched = (s.scale_mode == "original" or (s.scale_mode == "percent" and s.percent == 100)) \
+    untouched = s.page_size == "original" and \
+        (s.scale_mode == "original" or (s.scale_mode == "percent" and s.percent == 100)) \
         and s.rotation != "90" and not s.nesting and (s.color == "color" or s.send_pjl)
     if p.kind in ("hpgl", "prn"):
         return True

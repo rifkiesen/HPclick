@@ -10,6 +10,13 @@ from dataclasses import dataclass, field, replace
 from typing import List, Optional, Tuple
 
 PT_TO_MM = 25.4 / 72.0
+# Standart kagit boyutlari (dikey: genislik x yukseklik, mm)
+PAPER_SIZES = {
+    "A5": (148.0, 210.0), "A4": (210.0, 297.0), "A3": (297.0, 420.0), "A2": (420.0, 594.0),
+    "A1": (594.0, 841.0), "A0": (841.0, 1189.0), "2A0": (1189.0, 1682.0),
+    "B2": (500.0, 707.0), "B1": (707.0, 1000.0),
+    "ARCH D": (609.6, 914.4), "ARCH E": (914.4, 1219.2),
+}
 ROLL_PRESETS = {"36 in (914 mm)": 914.4, "24 in (610 mm)": 609.6, "A0 (841 mm)": 841.0,
                 "A1 (594 mm)": 594.0, "17 in (432 mm)": 431.8}
 
@@ -20,6 +27,7 @@ class Settings:
     margin_mm: float = 5.0           # yazicinin kenar boslugu (her iki yanda)
     scale_mode: str = "original"     # original | fit_width | percent
     percent: float = 100.0
+    page_size: str = "original"      # original | A5..A0 | ... (PAPER_SIZES) - sayfa bu boyuta olceklenir
     rotation: str = "auto"           # auto | 0 | 90
     nesting: bool = False
     gap_mm: float = 5.0
@@ -79,6 +87,12 @@ class Item:
     x_mm: float = 0.0
     y_mm: float = 0.0
     clipped: bool = False     # rulo genisligine sigmiyor
+    cw_mm: float = 0.0        # icerik boyutu (kutu icinde ortalanir); 0 = kutuyla ayni
+    ch_mm: float = 0.0
+
+    @property
+    def content_mm(self):
+        return (self.cw_mm or self.w_mm, self.ch_mm or self.h_mm)
 
 
 @dataclass
@@ -92,33 +106,44 @@ class Sheet:
 def place_page(page: Page, s: Settings) -> Item:
     pw = s.printable_mm
     w, h = page.w_mm, page.h_mm
-    if s.scale_mode == "percent":
+
+    # 1) Kutu (cikti sayfasi) ve icerik boyutu - donmeden once
+    if s.page_size in PAPER_SIZES:
+        tw, th = PAPER_SIZES[s.page_size]
+        if w > h:                       # yatay sayfa yatay kalir
+            tw, th = th, tw
+        scale = min(tw / w, th / h)     # orani bozmadan sigdir
+        box_w, box_h = tw, th
+    elif s.scale_mode == "percent":
         scale = s.percent / 100.0
+        box_w, box_h = w * scale, h * scale
     else:
         scale = 1.0
+        box_w, box_h = w, h
+    cw, ch = w * scale, h * scale
 
+    # 2) Dondurme
+    fit_width = s.scale_mode == "fit_width" and s.page_size not in PAPER_SIZES
     rotated = False
     if s.rotation == "90":
         rotated = True
     elif s.rotation == "auto":
-        if s.scale_mode == "fit_width":
-            # Kagit tasarrufu: uzun kenari rulo boyunca yatir
-            rotated = w > h
+        if fit_width:
+            rotated = w > h             # uzun kenari rulo boyunca yatir
         else:
-            fits = w * scale <= pw + 0.01
-            fits_rot = h * scale <= pw + 0.01
-            if not fits and fits_rot:
-                rotated = True
-            elif fits and fits_rot and w > h:
-                # ikisi de sigiyorsa daha az rulo harcayani sec
-                rotated = True
+            fits = box_w <= pw + 0.01
+            fits_rot = box_h <= pw + 0.01
+            if (not fits and fits_rot) or (fits and fits_rot and box_w > box_h):
+                rotated = True          # sigmiyorsa veya daha az rulo harciyorsa
     if rotated:
-        w, h = h, w
+        box_w, box_h, cw, ch = box_h, box_w, ch, cw
 
-    if s.scale_mode == "fit_width":
-        scale = pw / w
-    iw, ih = w * scale, h * scale
-    return Item(page, scale, rotated, iw, ih, clipped=iw > pw + 0.5)
+    # 3) Rulo genisligine sigdir
+    if fit_width:
+        k = pw / box_w
+        scale, box_w, box_h, cw, ch = scale * k, pw, box_h * k, cw * k, ch * k
+
+    return Item(page, scale, rotated, box_w, box_h, clipped=box_w > pw + 0.5, cw_mm=cw, ch_mm=ch)
 
 
 def layout(pages: List[Page], s: Settings) -> List[Sheet]:

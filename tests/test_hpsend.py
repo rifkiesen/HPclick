@@ -273,3 +273,44 @@ def test_cli_roll_source(pdf, tmp_path):
     out = tmp_path / "r.prn"
     assert main(["send", "x", pdf, "--ps", "--roll-source", "roll1", "-o", str(out)]) == 0
     assert b"@PJL SET MEDIASOURCE=ROLL1" in out.read_bytes()
+
+
+def test_page_size_a3_from_a4():
+    it = place_page(_pg(210, 297), Settings(page_size="A3", rotation="0"))
+    assert (it.w_mm, it.h_mm) == (297, 420)
+    assert abs(it.scale - 420 / 297) < 1e-6
+    cw, ch = it.content_mm
+    assert abs(cw - 297) < 0.1 and abs(ch - 420) < 0.01
+
+
+def test_page_size_keeps_landscape_and_aspect():
+    it = place_page(_pg(400, 100), Settings(page_size="A4", rotation="0"))
+    assert (it.w_mm, it.h_mm) == (297, 210)     # yatay A4
+    cw, ch = it.content_mm
+    assert abs(cw - 297) < 0.01 and abs(ch - 297 / 4) < 0.01  # oran korunur, ortalanir
+
+
+def test_page_size_a0_auto_rotate_on_36in():
+    it = place_page(_pg(1189, 841), Settings(page_size="A0"))
+    assert it.rotated and (round(it.w_mm), round(it.h_mm)) == (841, 1189) and not it.clipped
+
+
+def test_page_size_render_pads_to_box(pdf):
+    from PIL import Image
+    import io
+    jobs = build_print_jobs(load_pages(pdf), Settings(page_size="A5", dpi=50, rotation="0", send_pjl=False))
+    im = Image.open(io.BytesIO(jobs[0].data))
+    assert abs(im.width - round(148 / 25.4 * 50)) <= 1 and abs(im.height - round(210 / 25.4 * 50)) <= 1
+
+
+def test_page_size_disables_ps_direct(pdf):
+    jobs = build_print_jobs(load_pages(pdf), Settings(postscript_model=True, page_size="A3", dpi=20))
+    assert b"ENTER LANGUAGE=PDF" not in jobs[0].data
+
+
+def test_cli_page_size(pdf, tmp_path):
+    out = tmp_path / "a5.jpg"
+    assert main(["send", "x", pdf, "--page-size", "a5", "--dpi", "50", "--pages", "1", "--no-pjl",
+                 "-o", str(out)]) == 0
+    from PIL import Image
+    assert abs(Image.open(out).width - round(148 / 25.4 * 50)) <= 1

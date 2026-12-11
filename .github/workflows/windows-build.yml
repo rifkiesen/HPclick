@@ -12,7 +12,7 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      HPSEND_VERSION: "0.3.${{ github.run_number }}"
+      HPSEND_VERSION: "0.4.${{ github.run_number }}"
     steps:
       - uses: actions/checkout@v4
 

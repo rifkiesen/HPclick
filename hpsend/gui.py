@@ -16,7 +16,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Dict, List, Optional, Tuple
 
 from . import __version__
-from .layout import ROLL_PRESETS, Page, Settings, layout, load_pages, paper_usage_mm
+from .layout import PAPER_SIZES, ROLL_PRESETS, Page, Settings, layout, load_pages, paper_usage_mm
 from .render import build_print_jobs
 from .status import discover, full_report, ink_levels, printer_name
 from .transport import send_lpr, send_raw
@@ -234,12 +234,15 @@ class App(_BaseTk):
                                                       values=list(COLOR), state="readonly"))
 
         sec = self._section(inner, "Düzen")
+        self.size_var = tk.StringVar(value=c.get("size", "Orijinal"))
+        self._row(sec, "Sayfa boyutu", lambda p: ttk.Combobox(
+            p, textvariable=self.size_var, values=["Orijinal"] + list(PAPER_SIZES), state="readonly"))
         self.scale_var = tk.StringVar(value=c.get("scale", "Orijinal boyut"))
-        self._row(sec, "Ölçek", lambda p: ttk.Combobox(p, textvariable=self.scale_var,
-                                                       values=list(SCALE), state="readonly"))
+        self.scale_cb = self._row(sec, "Ölçek", lambda p: ttk.Combobox(p, textvariable=self.scale_var,
+                                                                       values=list(SCALE), state="readonly"))
         self.percent_var = tk.DoubleVar(value=c.get("percent", 100.0))
-        self._row(sec, "Yüzde", lambda p: ttk.Spinbox(p, from_=5, to=1000, increment=5,
-                                                      textvariable=self.percent_var))
+        self.percent_sb = self._row(sec, "Yüzde", lambda p: ttk.Spinbox(p, from_=5, to=1000, increment=5,
+                                                                        textvariable=self.percent_var))
         self.rotate_var = tk.StringVar(value=c.get("rotate", "Otomatik"))
         self._row(sec, "Döndürme", lambda p: ttk.Combobox(p, textvariable=self.rotate_var,
                                                           values=list(ROTATE), state="readonly"))
@@ -283,7 +286,13 @@ class App(_BaseTk):
 
         self.roll_var.trace_add("write", lambda *_: self.show_advanced()
                                 if self.roll_var.get() == "Özel (mm)" else None)
-        for v in (self.source_var, self.cutter_var, self.roll_var, self.roll_custom, self.margin_var, self.copies_var, self.scale_var,
+        def size_changed(*_):
+            st = "disabled" if self.size_var.get() != "Orijinal" else "!disabled"
+            self.scale_cb.state([st, "readonly"] if st == "!disabled" else [st])
+            self.percent_sb.state([st])
+        self.size_var.trace_add("write", size_changed)
+        self.after(50, size_changed)
+        for v in (self.size_var, self.source_var, self.cutter_var, self.roll_var, self.roll_custom, self.margin_var, self.copies_var, self.scale_var,
                   self.percent_var, self.rotate_var, self.color_var):
             v.trace_add("write", upd)
 
@@ -322,6 +331,7 @@ class App(_BaseTk):
         return Settings(
             roll_width_mm=width, margin_mm=float(num(self.margin_var, 5.0)),
             scale_mode=SCALE.get(self.scale_var.get(), "original"), percent=float(num(self.percent_var, 100)),
+            page_size=self.size_var.get() if self.size_var.get() in PAPER_SIZES else "original",
             rotation=ROTATE.get(self.rotate_var.get(), "auto"), nesting=self.nest_var.get(),
             cut_lines=self.cut_var.get(), color=COLOR.get(self.color_var.get(), "color"),
             dpi=QUALITY.get(self.quality_var.get(), 300), copies=max(1, int(num(self.copies_var, 1))),
@@ -340,7 +350,7 @@ class App(_BaseTk):
         cfg = {"printer": self.printer_ip(), "printers": sorted(set(self.printers.values())),
                "roll": self.roll_var.get(), "roll_custom": float(self.settings().roll_width_mm),
                "margin": self.settings().margin_mm, "quality": self.quality_var.get(),
-               "color": self.color_var.get(), "scale": self.scale_var.get(),
+               "color": self.color_var.get(), "scale": self.scale_var.get(), "size": self.size_var.get(),
                "percent": self.settings().percent, "rotate": self.rotate_var.get(),
                "nest": self.nest_var.get(), "cut": self.cut_var.get(), "ps": self.ps_var.get(),
                "format": self.format_var.get(), "proto": self.proto_var.get(),
@@ -542,16 +552,19 @@ class App(_BaseTk):
                 y = ry + (y0 + it.y_mm) * k
                 w, h = max(2, it.w_mm * k), max(2, it.h_mm * k)
                 thumb = self.thumbs.get((it.page.path, it.page.index))
-                if thumb is not None and w > 4 and h > 4:
+                cw, ch = (max(2, v * k) for v in it.content_mm)
+                cv.create_rectangle(x, y, x + w, y + h, fill="white", outline="")
+                if thumb is not None and cw > 4 and ch > 4:
                     im = thumb.transpose(Image.Transpose.ROTATE_90) if it.rotated else thumb
                     if s.color == "gray":
                         im = im.convert("L")
-                    im = im.resize((int(w), int(h)))
+                    im = im.resize((int(cw), int(ch)))
                     tkimg = ImageTk.PhotoImage(im)
                     self._tk_imgs.append(tkimg)
-                    cv.create_image(x, y, image=tkimg, anchor="nw")
-                else:
-                    cv.create_rectangle(x, y, x + w, y + h, fill="white")
+                    cv.create_image(x + (w - cw) / 2, y + (h - ch) / 2, image=tkimg, anchor="nw")
+                if s.page_size != "original" and w > 30 and h > 16:
+                    cv.create_text(x + w - 4, y + h - 4, text=s.page_size, anchor="se",
+                                   fill=ACCENT, font=("Segoe UI Semibold", 9))
                 border = WARN if it.clipped else (PAGE_BORDER if not s.cut_lines else "#000")
                 cv.create_rectangle(x, y, x + w, y + h, outline=border, dash=(3, 2) if s.cut_lines else None)
                 clipped += it.clipped
@@ -566,7 +579,8 @@ class App(_BaseTk):
         usage = paper_usage_mm(sheets, s) / 1000
         self.usage_lbl.config(text=f"{n_items} sayfa  |  tahmini kâğıt: {usage:.2f} m")
         lines = [f"{n_items} sayfa, {s.copies} kopya, {usage:.2f} m kâğıt",
-                 f"{self.source_var.get()}  |  {self.color_var.get()}"]
+                 f"{self.source_var.get()}  |  {self.color_var.get()}  |  "
+                 f"{'Orijinal boyut' if s.page_size == 'original' else s.page_size}"]
         if direct:
             lines.append(f"{direct} dosya önizlemesiz doğrudan gönderilecek")
         if clipped:
