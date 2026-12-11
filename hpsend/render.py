@@ -124,3 +124,20 @@ def build_print_jobs(pages: List[Page], s: Settings, log: Log = None) -> List[Jo
         reps = 1 if s.nesting else max(1, s.copies)
         jobs += [Job(name, desc, data)] * reps
     return jobs
+
+
+def iter_driver_pages(pages: List[Page], s: Settings, log: Log = None, max_dpi: int = 300):
+    """Surucu ile basilacak sayfalari (PIL resmi, genislik_mm, yukseklik_mm) olarak uretir."""
+    enabled = [p for p in pages if p.enabled]
+    for p in enabled:
+        if not p.previewable and log:
+            log(f"  Atlandi (surucu ile basilamaz, dogrudan yontemi kullanin): {p.label}")
+    sheets = layout(enabled, s)
+    reps = 1 if s.nesting else max(1, s.copies)
+    for sh in sheets:
+        dpi = min(sheet_dpi(sh, s, log), float(max_dpi))
+        img = render_sheet(sh, s, dpi)
+        w_mm = img.width / dpi * MM_PER_INCH
+        h_mm = img.height / dpi * MM_PER_INCH
+        for _ in range(reps):
+            yield img, w_mm, h_mm

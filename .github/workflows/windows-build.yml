@@ -14,7 +14,7 @@ jobs:
   build:
     runs-on: windows-latest
     env:
-      HPSEND_VERSION: "0.4.${{ github.run_number }}"
+      HPSEND_VERSION: "0.5.${{ github.run_number }}"
     steps:
       - uses: actions/checkout@v4
 
@@ -34,7 +34,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           python packaging/make_icon.py hpsend/plotsend.ico
-          pyinstaller --noconfirm --onefile --windowed --name PlotSend --icon hpsend/plotsend.ico --add-data "hpsend/plotsend.ico;hpsend" --collect-all tkinterdnd2 --paths . packaging/hpsend_gui.py
+          pyinstaller --noconfirm --onefile --windowed --name PlotSend --icon hpsend/plotsend.ico --add-data "hpsend/plotsend.ico;hpsend" --collect-all tkinterdnd2 --hidden-import win32print --hidden-import win32ui --hidden-import win32gui --paths . packaging/hpsend_gui.py
           pyinstaller --noconfirm --onefile --console --name plotsend-cli --icon hpsend/plotsend.ico --paths . packaging/hpsend_gui.py
           dist\plotsend-cli.exe --version
 

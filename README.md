@@ -21,6 +21,9 @@ yazıcıya gönderir (RAW TCP 9100 veya LPR 515). HP Click'in gönderimden önce
 - Kopya sayısı, kalite (150/300/600 dpi), renkli veya gri tonlamalı
 - Ağdaki yazıcıyı otomatik bulma, mürekkep seviyeleri (yazıcı destekliyorsa), yazıcı durum raporu
 - Yazdırma geçmişi, Windows'ta sağ tık > "PlotSend ile yazdır"
+- İki gönderim yöntemi: **doğrudan ağ** (IP adresi) veya **Windows sürücüsü** (listede "Windows: ..." ile
+  başlayan yazıcılar). Sürücü yönteminde kâğıt türü, baskı kalitesi ve rulo ayarları "Sürücü ayarları"
+  düğmesiyle açılan sürücünün kendi penceresinden yapılır.
 
 ## Kurulum
 

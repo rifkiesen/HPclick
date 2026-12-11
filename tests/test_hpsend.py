@@ -314,3 +314,56 @@ def test_cli_page_size(pdf, tmp_path):
                  "-o", str(out)]) == 0
     from PIL import Image
     assert abs(Image.open(out).width - round(148 / 25.4 * 50)) <= 1
+
+
+def test_iter_driver_pages(pdf):
+    from hpsend.render import iter_driver_pages
+    out = list(iter_driver_pages(load_pages(pdf), Settings(dpi=600, copies=2, rotation="0"), max_dpi=50))
+    assert len(out) == 4  # 2 sayfa x 2 kopya
+    img, w, h = out[0]
+    assert abs(w - 210) < 1 and abs(h - 297) < 1 and abs(img.width - 413) <= 2
+
+
+def test_winprint_unavailable_on_linux():
+    from hpsend import winprint
+    assert winprint.available() is False and winprint.list_printers() == []
+
+
+def test_winprint_with_fake_win32(monkeypatch):
+    """pywin32 olmadan surucu akisini sahte modullerle dogrula."""
+    import sys
+    import types
+    from PIL import Image
+    calls = []
+
+    class DM:
+        Fields = 0; PaperSize = 9; PaperWidth = 0; PaperLength = 0; Orientation = 2  # noqa: E702
+
+    class DC:
+        def StartDoc(self, n): calls.append(("doc", n))
+        def StartPage(self): calls.append("page")
+        def EndPage(self): pass
+        def EndDoc(self): calls.append("end")
+        def AbortDoc(self): pass
+        def DeleteDC(self): pass
+        def GetHandleOutput(self): return 1
+        def GetDeviceCaps(self, i): return {88: 100, 90: 100, 8: 100000, 10: 100000}[i]
+
+    win32gui = types.SimpleNamespace(CreateDC=lambda a, b, dm: calls.append(("dc", b, dm.PaperWidth)) or 1,
+                                     ResetDC=lambda h, dm: calls.append(("reset", dm.PaperLength)))
+    win32ui = types.SimpleNamespace(CreateDCFromHandle=lambda h: DC())
+    monkeypatch.setitem(sys.modules, "win32gui", win32gui)
+    monkeypatch.setitem(sys.modules, "win32ui", win32ui)
+    import PIL.ImageWin as IW
+
+    class FakeDib:
+        def __init__(self, im): self.im = im
+        def draw(self, h, box): calls.append(("draw", box))
+    monkeypatch.setattr(IW, "Dib", FakeDib)
+    from hpsend import winprint
+    dm = DM()
+    n = winprint.print_images("T1600", [(Image.new("RGB", (10, 10)), 254.0, 508.0)], devmode=dm)
+    assert n == 1
+    assert ("dc", "T1600", 2540) in calls and ("reset", 5080) in calls
+    assert ("draw", (0, 0, 1000, 2000)) in calls and calls[-1] == "end"
+    assert dm.PaperSize == winprint.DMPAPER_USER

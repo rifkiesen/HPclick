@@ -17,7 +17,8 @@ from typing import Dict, List, Optional, Tuple
 
 from . import __version__
 from .layout import PAPER_SIZES, ROLL_PRESETS, Page, Settings, layout, load_pages, paper_usage_mm
-from .render import build_print_jobs
+from . import winprint
+from .render import build_print_jobs, iter_driver_pages
 from .status import discover, full_report, ink_levels, printer_name
 from .transport import send_lpr, send_raw
 
@@ -80,8 +81,12 @@ class App(_BaseTk):
         self._build_center(body)
         self._build_statusbar()
 
+        self.devmodes: Dict[str, object] = {}              # surucu adi -> DEVMODE (surucu ayarlari)
         for ip in self.cfg.get("printers", []):
             self._add_printer(ip, ip)
+        for name in winprint.list_printers():               # Windows'ta kurulu suruculer
+            self.printers[winprint.PREFIX + name] = winprint.PREFIX + name
+        self.printer_cb["values"] = list(self.printers)
         if self.cfg.get("printer"):
             self.printer_var.set(self._display_for(self.cfg["printer"]))
         self._bind_dnd()
@@ -139,6 +144,8 @@ class App(_BaseTk):
         ttk.Button(bar, text="Yazıcı durumu", style="Link.TButton", command=self.show_status).pack(side="right")
         self.ink_canvas = tk.Canvas(bar, width=150, height=30, bg=PANEL, highlightthickness=0)
         self.ink_canvas.pack(side="right", padx=10)
+        self.drv_btn = ttk.Button(bar, text="Sürücü ayarları", style="Link.TButton", command=self.driver_settings)
+        self.drv_btn.pack(side="right")
         ttk.Button(bar, text="Yazıcı bul / ekle", style="Link.TButton", command=self.find_printers).pack(side="right")
         self.printer_var = tk.StringVar()
         self.printer_cb = ttk.Combobox(bar, textvariable=self.printer_var, width=34)
@@ -347,7 +354,7 @@ class App(_BaseTk):
             return {}
 
     def _save_cfg(self) -> None:
-        cfg = {"printer": self.printer_ip(), "printers": sorted(set(self.printers.values())),
+        cfg = {"printer": self.printer_ip(), "printers": sorted(v for v in set(self.printers.values()) if not v.startswith(winprint.PREFIX)),
                "roll": self.roll_var.get(), "roll_custom": float(self.settings().roll_width_mm),
                "margin": self.settings().margin_mm, "quality": self.quality_var.get(),
                "color": self.color_var.get(), "scale": self.scale_var.get(), "size": self.size_var.get(),
@@ -378,8 +385,32 @@ class App(_BaseTk):
         v = self.printer_var.get().strip()
         return self.printers.get(v, v)
 
+    def driver_name(self) -> str:
+        """Secili yazici bir Windows surucusu ise adini dondurur, degilse ''."""
+        v = self.printer_ip()
+        return v[len(winprint.PREFIX):] if v.startswith(winprint.PREFIX) else ""
+
+    def driver_settings(self) -> None:
+        name = self.driver_name()
+        if not name:
+            messagebox.showinfo(APP, "Sürücü ayarları, yazıcı listesinden 'Windows: ...' ile başlayan "
+                                     "(Windows'ta kurulu) bir yazıcı seçildiğinde kullanılır.\n\n"
+                                     "Kâğıt türü, baskı kalitesi ve rulo gibi ayarlar sürücünün kendi "
+                                     "penceresinden yapılır.")
+            return
+        try:
+            dm = winprint.driver_dialog(name, self.winfo_id(), self.devmodes.get(name))
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror(APP, f"Sürücü ayarları açılamadı: {e}")
+            return
+        if dm is not None:
+            self.devmodes[name] = dm
+            self.status(f"Sürücü ayarları kaydedildi: {name}")
+
     def _printer_typed(self) -> None:
         ip = self.printer_ip()
+        if self.driver_name():
+            return
         if ip and ip not in self.printers.values():
             self.printer_var.set(self._add_printer(ip, ip))
             self.refresh_ink()
@@ -410,7 +441,8 @@ class App(_BaseTk):
 
     def refresh_ink(self) -> None:
         ip = self.printer_ip()
-        if not ip:
+        if not ip or self.driver_name():
+            self.ink_canvas.delete("all")
             return
 
         def work():
@@ -604,6 +636,29 @@ class App(_BaseTk):
         self.busy(True, "Yazdırılıyor...")
         self.print_btn.state(["disabled"])
 
+        driver = self.driver_name()
+        devmode = self.devmodes.get(driver) if driver else None
+
+        def work_driver():
+            ok = err = 0
+            log = lambda m: self.ui(lambda: self.status(m.strip()))  # noqa: E731
+            try:
+                gen = iter_driver_pages(pages, s, log=log)
+                ok = winprint.print_images(driver, gen, doc_name=f"{APP}: {pages[0].label}",
+                                           devmode=devmode, log=log)
+                self._hist(pages[0].label + (f" +{len(pages) - 1}" if len(pages) > 1 else ""),
+                           "Gönderildi", f"Windows sürücüsü: {driver}, {ok} sayfa")
+            except Exception as e:  # noqa: BLE001
+                err += 1
+                self._hist("(sürücü)", "HATA", str(e))
+
+            def done():
+                self.busy(False, f"Bitti: {ok} sayfa sürücüye gönderildi" + (", hata var (Geçmiş)" if err else "."))
+                self.print_btn.state(["!disabled"])
+                if err:
+                    messagebox.showerror(APP, "Sürücüyle yazdırılamadı. Ayrıntılar 'Geçmiş' penceresinde.")
+            self.ui(done)
+
         def work():
             ok = err = 0
             try:
@@ -630,7 +685,7 @@ class App(_BaseTk):
                 if err:
                     messagebox.showerror(APP, f"{err} iş gönderilemedi. Ayrıntılar 'Geçmiş' penceresinde.")
             self.ui(done)
-        threading.Thread(target=work, daemon=True).start()
+        threading.Thread(target=work_driver if driver else work, daemon=True).start()
 
     def _hist(self, name: str, state: str, detail: str) -> None:
         t = _dt.datetime.now().strftime("%H:%M:%S")
