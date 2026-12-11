@@ -324,9 +324,14 @@ def test_iter_driver_pages(pdf):
     assert abs(w - 210) < 1 and abs(h - 297) < 1 and abs(img.width - 413) <= 2
 
 
-def test_winprint_unavailable_on_linux():
+def test_winprint_availability():
+    import sys
     from hpsend import winprint
-    assert winprint.available() is False and winprint.list_printers() == []
+    if sys.platform == "win32":
+        assert winprint.available() is True
+        assert isinstance(winprint.list_printers(), list)  # gercek Windows API cagrisi
+    else:
+        assert winprint.available() is False and winprint.list_printers() == []
 
 
 def test_winprint_with_fake_win32(monkeypatch):
